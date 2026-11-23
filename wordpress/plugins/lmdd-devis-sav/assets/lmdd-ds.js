@@ -157,4 +157,64 @@
     if (out) { out.setAttribute('tabindex', '-1'); setTimeout(function () { out.scrollIntoView({ behavior: 'smooth', block: 'center' }); out.focus({ preventScroll: true }); }, 50); }
     if (window.dataLayer) window.dataLayer.push({ event: 'lmdd_demande', lmdd_type: wrap.getAttribute('data-lmdd-cf7') });
   });
+
+  // ------------------------------------------------------------------ Prix principal (widget Royal) mis à jour en direct avec les options payantes (TM Extra Product Options)
+  // Le prix affiché en haut de la fiche est dessiné par un widget Royal (.wpr-product-price) que TM EPO ne met pas à jour :
+  // il n'actualise que sa propre boîte de total. On recopie donc le total calculé par TM EPO dans ce widget, à l'unité.
+  (function priceLive() {
+    var cart = $('form.cart');
+    var widget = $('.wpr-product-price');
+    if (!cart || !widget) return;
+    // Présence de TM EPO sur cette fiche (sinon on ne touche à rien).
+    if (!$('.cpf-product-price', cart) && !$('.tc-extra-product-options, .tm-extra-product-options', cart)) return;
+    var amount = $('.woocommerce-Price-amount', widget);
+    if (!amount) return;
+    var symbol = $('.woocommerce-Price-currencySymbol', amount);
+    symbol = symbol ? symbol.outerHTML : '&euro;';
+    var original = widget.innerHTML;                 // prix de base (restauré quand aucune option payante)
+    var base = parseNum($('.cpf-product-price', cart) && $('.cpf-product-price', cart).value) || parseNum(amount.textContent);
+
+    function parseNum(t) {
+      t = String(t == null ? '' : t).replace(/[\s  ]/g, '');
+      t = t.replace(/[^\d,.\-]/g, '');
+      if (/,\d{1,2}$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');   // 2.015,00 ou 2015,00
+      else if (/\.\d{1,2}$/.test(t)) t = t.replace(/,/g, '');                // 2015.00
+      else t = t.replace(/[,.]/g, '');
+      var n = parseFloat(t);
+      return isNaN(n) ? null : n;
+    }
+    function fmt(n) {                                 // 2015 -> "2 015,00"
+      var neg = n < 0; n = Math.abs(n);
+      var p = n.toFixed(2).split('.');
+      return (neg ? '-' : '') + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ',' + p[1];
+    }
+    // Total calculé par TM EPO (boîte de total) et quantité, pour obtenir le prix à l'unité.
+    function totalBox() { return $('.tm-final-totals .amount, .tc-epo-totals .amount, .tm-epo-totals .amount, .tc-totals .amount', cart); }
+    function qty() { var q = $('input.qty, [name="quantity"]', cart); return q ? (parseNum(q.value) || 1) : 1; }
+    function unitPrice() {
+      var box = totalBox();
+      var total = box ? parseNum(box.textContent) : null;
+      if (total == null) return null;
+      var u = total / qty();
+      return (isFinite(u) && u > 0) ? u : null;
+    }
+    function render() {
+      var u = unitPrice();
+      if (u == null || base == null || Math.abs(u - base) < 0.005) {   // aucune option payante : prix de base d'origine
+        if (widget.innerHTML !== original) widget.innerHTML = original;
+        return;
+      }
+      widget.innerHTML = '<span class="woocommerce-Price-amount amount"><bdi>' + fmt(u) + ' ' + symbol + '</bdi></span>';
+    }
+
+    // On observe la boîte de total de TM EPO (sans dépendre du nom d'un événement) + les changements de quantité.
+    var box = totalBox();
+    if (box && 'MutationObserver' in window) {
+      new MutationObserver(function () { render(); }).observe(box.closest('.tm-final-totals, .tc-epo-totals, .tm-epo-totals, .tc-totals') || box, { childList: true, characterData: true, subtree: true });
+    }
+    cart.addEventListener('change', function () { setTimeout(render, 30); });
+    cart.addEventListener('input', function () { setTimeout(render, 30); });
+    if (window.jQuery) { window.jQuery(cart).on('tc-refresh tm-epo-update tc-epo-update updated_tc_epo', function () { setTimeout(render, 30); }); }
+    setTimeout(render, 400);                          // premier calcul une fois TM EPO initialisé
+  })();
 })();

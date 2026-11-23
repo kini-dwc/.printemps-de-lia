@@ -145,6 +145,14 @@ Nouvelle mise en page des pages WooCommerce classiques (`[woocommerce_cart]` et 
   - La page est mémorisée dans le navigateur du visiteur, ce qui reste compatible avec le cache des pages.
   - À défaut, ces boutons gardent leur adresse habituelle.
 
+## Prix principal mis à jour avec les options (version 2.4.5)
+Sur les fiches produits, le prix affiché en haut (widget Royal « Prix du produit », `.wpr-product-price`) se met à jour **en direct** quand le client choisit une option payante gérée par TM Extra Product Options : prix de base + option, à l'unité (quel que soit le nombre d'articles).
+
+- Pourquoi c'était nécessaire : TM EPO n'actualise que sa propre boîte de total, pas le widget de prix de Royal. Le script `lmdd-ds.js` recopie le total calculé par TM EPO dans ce widget.
+- Chargé uniquement sur les fiches produits, et seulement si TM EPO et le widget Royal sont présents (sinon il ne touche à rien).
+- Calcul : total TM EPO ÷ quantité = prix unitaire ; sans option payante, le prix de base d'origine est rétabli.
+- Aucun réglage à faire. Si un jour le prix ne se met plus à jour (changement de thème/plugin), vérifier que le widget `.wpr-product-price` et la boîte de total TM EPO existent toujours.
+
 ## Pages de contenu (version 2.4)
 
 `assets/lmdd-pages.css` (environ 2 Ko compressé) n'est chargé que sur les pages installées par *LMDD – Import* (méta `_lmdd_contenu`), brouillons compris.
