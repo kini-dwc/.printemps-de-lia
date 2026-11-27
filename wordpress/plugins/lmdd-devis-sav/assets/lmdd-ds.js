@@ -171,15 +171,7 @@
     if (!amount) return;
     var symbol = $('.woocommerce-Price-currencySymbol', amount);
     symbol = symbol ? symbol.outerHTML : '&euro;';
-    var original = widget.innerHTML;                 // prix de base (restauré quand aucune option payante)
-    // Prix « machine » (point décimal, précis) : prix actif TM EPO et prix régulier éventuel (produit en promo).
-    var cpf = $('.cpf-product-price', cart);
-    var base = cpf ? parseFloat(cpf.value) : parseFloat(amount.textContent.replace(/[^\d.]/g, ''));
-    var reg = $('[data-regular-price]', cart);
-    reg = reg ? parseFloat(reg.getAttribute('data-regular-price')) : NaN;
-    // Taux de remise réellement appliqué (prix actif / prix régulier). Le panier applique ce taux à TOUTE la ligne
-    // (base + options), alors que TM EPO n'applique l'option qu'à plein tarif : on reproduit ici le calcul du panier.
-    var ratio = (reg && reg > 0 && base && base < reg - 0.005) ? base / reg : 1;
+    var original = widget.innerHTML;                 // prix affiché d'origine (restauré quand aucune option payante)
 
     function parseNum(t) {                            // lit un prix affiché « 2 015,00 € »
       t = String(t == null ? '' : t).replace(/[\s  ]/g, '').replace(/[^\d,.\-]/g, '');
@@ -195,23 +187,35 @@
       return (neg ? '-' : '') + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ',' + p[1];
     }
     function span(v) { return '<span class="woocommerce-Price-amount amount"><bdi>' + fmt(v) + ' ' + symbol + '</bdi></span>'; }
+
+    // Base de calcul lue sur le PRIX AFFICHÉ (même base de TVA que ce que voit le client) :
+    // prix actif = <ins> si promo, sinon le montant affiché ; prix régulier = <del> si promo.
+    var del = widget.querySelector('del .woocommerce-Price-amount');
+    var ins = widget.querySelector('ins .woocommerce-Price-amount');
+    var activeShown = parseNum((ins || amount).textContent);
+    var regularShown = del ? parseNum(del.textContent) : activeShown;
+    // Prix précis si disponible et cohérent avec l'affichage (évite l'arrondi du taux de remise).
+    var cpf = $('.cpf-product-price', cart); cpf = cpf ? parseFloat(cpf.value) : NaN;
+    var rp = $('[data-regular-price]', cart); rp = rp ? parseFloat(rp.getAttribute('data-regular-price')) : NaN;
+    var base = (!isNaN(cpf) && activeShown != null && Math.abs(cpf - activeShown) < 0.02) ? cpf : activeShown;
+    var regular = (base === cpf && !isNaN(rp) && rp >= base - 0.005) ? rp : (regularShown != null ? regularShown : base);
+    // Taux de remise appliqué par le panier à TOUTE la ligne (base + options).
+    var ratio = (base != null && regular && regular > 0 && base < regular - 0.005) ? base / regular : 1;
+
     function totalBox() { return $('.tm-final-totals .amount, .tc-epo-totals .amount, .tm-epo-totals .amount, .tc-totals .amount', cart); }
-    function qty() { var q = $('input.qty, [name="quantity"]', cart); return q ? (parseNum(q.value) || 1) : 1; }
     function render() {
       var box = totalBox();
-      var total = box ? parseNum(box.textContent) : null;   // total TM EPO = base_actif + options (à plein tarif)
-      if (total == null || base == null || isNaN(base)) return;
-      var unit = total / qty();
-      var opt = unit - base;                                 // prix des options, à l'unité
+      var total = box ? parseNum(box.textContent) : null;   // total TM EPO = base_affichée + options, TOUJOURS à l'unité
+      if (total == null || base == null) return;
+      var opt = total - base;                                // prix des options (la boîte TM EPO ne tient pas compte de la quantité)
       if (opt < 0.005) {                                     // aucune option payante : prix d'origine (barré/promo conservé)
         if (widget.innerHTML !== original) widget.innerHTML = original;
         return;
       }
-      // Prix réel du panier : (prix régulier + options) × taux de remise.
-      var regWithOpt = (ratio < 1 ? reg : base) + opt;
-      var net = regWithOpt * ratio;
+      var regLine = regular + opt;                           // prix régulier + options
+      var net = regLine * ratio;                             // = prix réel du panier
       widget.innerHTML = ratio < 1
-        ? '<del aria-hidden="true">' + span(regWithOpt) + '</del> <ins>' + span(net) + '</ins>'
+        ? '<del aria-hidden="true">' + span(regLine) + '</del> <ins>' + span(net) + '</ins>'
         : span(net);
     }
 

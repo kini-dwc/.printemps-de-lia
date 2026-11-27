@@ -150,8 +150,9 @@ Sur les fiches produits, le prix affiché en haut (widget Royal « Prix du produ
 
 - Pourquoi c'était nécessaire : TM EPO n'actualise que sa propre boîte de total, pas le widget de prix de Royal. Le script `lmdd-ds.js` recopie le total calculé par TM EPO dans ce widget.
 - Chargé uniquement sur les fiches produits, et seulement si TM EPO et le widget Royal sont présents (sinon il ne touche à rien).
-- Calcul : total TM EPO ÷ quantité = prix unitaire ; sans option payante, le prix de base d'origine est rétabli.
-- Produit en promo : le panier applique la remise à toute la ligne (prix régulier + option) ; le script reproduit ce calcul `(régulier + option) × taux`, barré + prix remisé, pour que la fiche affiche **exactement** le prix du panier (corrigé en 2.4.6, avec la lecture des prix à 4 décimales).
+- Calcul : la boîte de total TM EPO donne **le prix unitaire** (prix de base + options), indépendamment de la quantité — le script l'affiche tel quel dans le widget ; sans option payante, le prix de base d'origine est rétabli.
+- Produit en promo : le panier applique la remise à toute la ligne (prix régulier + option) ; le script reproduit ce calcul `(régulier + option) × taux`, barré + prix remisé, pour que la fiche affiche **exactement** le prix du panier.
+- Depuis la version 2.4.7, le calcul se cale sur le **prix réellement affiché** par le widget (et sur la promotion barrée/remisée qu'il montre), et non plus sur une valeur interne cachée : c'est plus fiable pour les produits dont la base de TVA interne diffère de l'affichage, et la quantité ne fausse plus le prix unitaire (corrigé en 2.4.7).
 - Aucun réglage à faire. Si un jour le prix ne se met plus à jour (changement de thème/plugin), vérifier que le widget `.wpr-product-price` et la boîte de total TM EPO existent toujours.
 
 ## Pages de contenu (version 2.4)
