@@ -172,13 +172,19 @@
     var symbol = $('.woocommerce-Price-currencySymbol', amount);
     symbol = symbol ? symbol.outerHTML : '&euro;';
     var original = widget.innerHTML;                 // prix de base (restauré quand aucune option payante)
-    var base = parseNum($('.cpf-product-price', cart) && $('.cpf-product-price', cart).value) || parseNum(amount.textContent);
+    // Prix « machine » (point décimal, précis) : prix actif TM EPO et prix régulier éventuel (produit en promo).
+    var cpf = $('.cpf-product-price', cart);
+    var base = cpf ? parseFloat(cpf.value) : parseFloat(amount.textContent.replace(/[^\d.]/g, ''));
+    var reg = $('[data-regular-price]', cart);
+    reg = reg ? parseFloat(reg.getAttribute('data-regular-price')) : NaN;
+    // Taux de remise réellement appliqué (prix actif / prix régulier). Le panier applique ce taux à TOUTE la ligne
+    // (base + options), alors que TM EPO n'applique l'option qu'à plein tarif : on reproduit ici le calcul du panier.
+    var ratio = (reg && reg > 0 && base && base < reg - 0.005) ? base / reg : 1;
 
-    function parseNum(t) {
-      t = String(t == null ? '' : t).replace(/[\s  ]/g, '');
-      t = t.replace(/[^\d,.\-]/g, '');
-      if (/,\d{1,2}$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');   // 2.015,00 ou 2015,00
-      else if (/\.\d{1,2}$/.test(t)) t = t.replace(/,/g, '');                // 2015.00
+    function parseNum(t) {                            // lit un prix affiché « 2 015,00 € »
+      t = String(t == null ? '' : t).replace(/[\s  ]/g, '').replace(/[^\d,.\-]/g, '');
+      if (/,\d{1,2}$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
+      else if (/\.\d{1,2}$/.test(t)) t = t.replace(/,/g, '');
       else t = t.replace(/[,.]/g, '');
       var n = parseFloat(t);
       return isNaN(n) ? null : n;
@@ -188,23 +194,25 @@
       var p = n.toFixed(2).split('.');
       return (neg ? '-' : '') + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ',' + p[1];
     }
-    // Total calculé par TM EPO (boîte de total) et quantité, pour obtenir le prix à l'unité.
+    function span(v) { return '<span class="woocommerce-Price-amount amount"><bdi>' + fmt(v) + ' ' + symbol + '</bdi></span>'; }
     function totalBox() { return $('.tm-final-totals .amount, .tc-epo-totals .amount, .tm-epo-totals .amount, .tc-totals .amount', cart); }
     function qty() { var q = $('input.qty, [name="quantity"]', cart); return q ? (parseNum(q.value) || 1) : 1; }
-    function unitPrice() {
-      var box = totalBox();
-      var total = box ? parseNum(box.textContent) : null;
-      if (total == null) return null;
-      var u = total / qty();
-      return (isFinite(u) && u > 0) ? u : null;
-    }
     function render() {
-      var u = unitPrice();
-      if (u == null || base == null || Math.abs(u - base) < 0.005) {   // aucune option payante : prix de base d'origine
+      var box = totalBox();
+      var total = box ? parseNum(box.textContent) : null;   // total TM EPO = base_actif + options (à plein tarif)
+      if (total == null || base == null || isNaN(base)) return;
+      var unit = total / qty();
+      var opt = unit - base;                                 // prix des options, à l'unité
+      if (opt < 0.005) {                                     // aucune option payante : prix d'origine (barré/promo conservé)
         if (widget.innerHTML !== original) widget.innerHTML = original;
         return;
       }
-      widget.innerHTML = '<span class="woocommerce-Price-amount amount"><bdi>' + fmt(u) + ' ' + symbol + '</bdi></span>';
+      // Prix réel du panier : (prix régulier + options) × taux de remise.
+      var regWithOpt = (ratio < 1 ? reg : base) + opt;
+      var net = regWithOpt * ratio;
+      widget.innerHTML = ratio < 1
+        ? '<del aria-hidden="true">' + span(regWithOpt) + '</del> <ins>' + span(net) + '</ins>'
+        : span(net);
     }
 
     // On observe la boîte de total de TM EPO (sans dépendre du nom d'un événement) + les changements de quantité.
