@@ -155,6 +155,15 @@ Sur les fiches produits, le prix affiché en haut (widget Royal « Prix du produ
 - Depuis la version 2.4.7, le calcul se cale sur le **prix réellement affiché** par le widget (et sur la promotion barrée/remisée qu'il montre), et non plus sur une valeur interne cachée : c'est plus fiable pour les produits dont la base de TVA interne diffère de l'affichage, et la quantité ne fausse plus le prix unitaire (corrigé en 2.4.7).
 - Aucun réglage à faire. Si un jour le prix ne se met plus à jour (changement de thème/plugin), vérifier que le widget `.wpr-product-price` et la boîte de total TM EPO existent toujours.
 
+## Tri des catégories : prix croissant et produit en tête (version 2.4.8)
+
+Deux réglages s'appliquent à l'affichage des produits dans les catégories, en plus de la règle « produits sur devis toujours en tête » :
+
+- **Catégorie affichée par défaut en prix croissant** : la liste `FORCE_PRICE_ASC` (en haut de `includes/class-lmdd-ds-catalogue.php`) contient les slugs concernés — actuellement `lits-a-eau-en-vente-en-ligne`. Le menu de tri reste utilisable : si le visiteur choisit lui-même un tri, son choix est respecté.
+- **Produit épinglé en tête d'une catégorie** : la liste `PIN_FIRST` associe un slug de catégorie à un slug de produit — actuellement `draps-housses-jersey` → `drap-housse-jersey-elastan-classic`. Ce produit apparaît toujours en premier, quel que soit le tri.
+
+Pour ajouter ou changer une catégorie ou un produit, il suffit de modifier ces deux listes (par slug, sans identifiant numérique à saisir).
+
 ## Pages de contenu (version 2.4)
 
 `assets/lmdd-pages.css` (environ 2 Ko compressé) n'est chargé que sur les pages installées par *LMDD – Import* (méta `_lmdd_contenu`), brouillons compris.

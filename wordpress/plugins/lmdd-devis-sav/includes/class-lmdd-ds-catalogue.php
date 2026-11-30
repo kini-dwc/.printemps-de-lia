@@ -26,6 +26,12 @@ final class LMDD_DS_Catalogue {
 	/** Tris proposés : par défaut (produits sur devis en tête), prix croissant, prix décroissant. */
 	const SORTS = array( 'menu_order', 'price', 'price-desc' );
 
+	/** Catégories affichées par défaut en prix croissant (le menu de tri reste utilisable). Par slug. */
+	const FORCE_PRICE_ASC = array( 'lits-a-eau-en-vente-en-ligne' );
+
+	/** Produit épinglé en tête d'une catégorie, quel que soit le tri. slug_catégorie => slug_produit. */
+	const PIN_FIRST = array( 'draps-housses-jersey' => 'drap-housse-jersey-elastan-classic' );
+
 	private static $parts = null;
 	private static $query = null;
 
@@ -164,8 +170,41 @@ final class LMDD_DS_Catalogue {
 		$price = "( SELECT MAX( lmdd_lk.max_price ) FROM {$wpdb->wc_product_meta_lookup} lmdd_lk WHERE lmdd_lk.product_id = {$wpdb->posts}.ID )";
 		$force = "( SELECT MAX( lmdd_dv.meta_value ) FROM {$wpdb->postmeta} lmdd_dv WHERE lmdd_dv.post_id = {$wpdb->posts}.ID AND lmdd_dv.meta_key = '_lmdd_devis' )";
 		$first = "( CASE WHEN COALESCE( {$price}, 0 ) <= 0 THEN 0 WHEN {$force} = 'oui' THEN 0 WHEN {$force} = 'non' THEN 1 WHEN {$in_cat} THEN 0 ELSE 1 END )";
-		$clauses['orderby'] = $first . ' ASC' . ( $clauses['orderby'] ? ', ' . $clauses['orderby'] : '' );
+
+		// Réglages par catégorie (slug de la catégorie affichée).
+		$t    = self::term();
+		$slug = $t ? $t->slug : '';
+		$tail = $clauses['orderby'];
+
+		// Point 4 : un produit épinglé en tête de sa catégorie, avant tout le reste.
+		$pin = '';
+		if ( $slug && isset( self::PIN_FIRST[ $slug ] ) ) {
+			$pid = self::product_id_by_slug( self::PIN_FIRST[ $slug ] );
+			if ( $pid ) {
+				$pin = "( CASE WHEN {$wpdb->posts}.ID = {$pid} THEN 0 ELSE 1 END ) ASC, ";
+			}
+		}
+
+		// Point 1 : certaines catégories s'affichent par défaut en prix croissant.
+		// Le menu de tri reste prioritaire : on ne force que si le visiteur n'a pas choisi de tri.
+		$chosen = isset( $_GET['orderby'] ) && '' !== $_GET['orderby']; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( $slug && ! $chosen && in_array( $slug, self::FORCE_PRICE_ASC, true ) ) {
+			$min_price = "( SELECT MIN( lmdd_mp.min_price ) FROM {$wpdb->wc_product_meta_lookup} lmdd_mp WHERE lmdd_mp.product_id = {$wpdb->posts}.ID )";
+			$tail      = $min_price . ' ASC';
+		}
+
+		$clauses['orderby'] = $pin . $first . ' ASC' . ( $tail ? ', ' . $tail : '' );
 		return $clauses;
+	}
+
+	/** Identifiant d'un produit publié d'après son slug (mis en cache pour la requête en cours). */
+	private static function product_id_by_slug( $slug ) {
+		static $cache = array();
+		if ( ! array_key_exists( $slug, $cache ) ) {
+			$ids           = get_posts( array( 'name' => $slug, 'post_type' => 'product', 'post_status' => 'publish', 'posts_per_page' => 1, 'fields' => 'ids' ) );
+			$cache[ $slug ] = $ids ? (int) $ids[0] : 0;
+		}
+		return $cache[ $slug ];
 	}
 
 	public static function is_catalogue() {
